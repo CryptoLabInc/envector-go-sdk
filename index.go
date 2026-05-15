@@ -3,6 +3,7 @@ package envector
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	es2pb "github.com/CryptoLabInc/envector-go-sdk/internal/transport/pb/es2"
 	es2epb "github.com/CryptoLabInc/envector-go-sdk/internal/transport/pb/es2e"
@@ -127,6 +128,9 @@ func checkHeader(rpc string, h *es2pb.ResponseHeader) error {
 		return nil
 	}
 	if rc := h.GetReturnCode(); rc != es2pb.ReturnCode_Success {
+		if strings.HasPrefix(h.GetErrorMessage(), alreadyExistsPrefix) {
+			return fmt.Errorf("envector: %s: %w: %s", rpc, ErrAlreadyExists, h.GetErrorMessage())
+		}
 		return fmt.Errorf("envector: %s: server returned %s: %s", rpc, rc, h.GetErrorMessage())
 	}
 	return nil
