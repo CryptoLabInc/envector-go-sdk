@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"google.golang.org/grpc"
 )
 
 func TestNewClient_DefaultsApplied(t *testing.T) {
@@ -99,6 +101,27 @@ func TestClient_AuthCtx_OmitsHeaderWhenUnset(t *testing.T) {
 	}
 	if got := fake.lastIncomingMD.Get("authorization"); len(got) != 0 {
 		t.Errorf("authorization metadata = %v, want none", got)
+	}
+}
+
+func TestNewClient_UnaryInterceptorOption_AdditiveAndPlumbedToOpts(t *testing.T) {
+	interceptor := func(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
+		return invoker(ctx, method, req, reply, cc, opts...)
+	}
+
+	c, err := NewClient(
+		WithAddress("127.0.0.1:1"),
+		WithInsecure(),
+		WithUnaryInterceptor(interceptor),
+		WithUnaryInterceptor(interceptor),
+	)
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	defer c.Close()
+
+	if got, want := len(c.opts.UnaryInterceptors), 2; got != want {
+		t.Errorf("UnaryInterceptors len = %d, want %d (each WithUnaryInterceptor must append, not replace)", got, want)
 	}
 }
 

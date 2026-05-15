@@ -1,6 +1,10 @@
 package envector
 
-import "time"
+import (
+	"time"
+
+	"google.golang.org/grpc"
+)
 
 const (
 	defaultDialTimeout      = 3 * time.Second
@@ -10,13 +14,14 @@ const (
 )
 
 type clientOptions struct {
-	Address          string
-	AccessToken      string
-	Insecure         bool
-	DialTimeout      time.Duration
-	KeepaliveTime    time.Duration
-	KeepaliveTimeout time.Duration
-	MaxMsgSize       int
+	Address           string
+	AccessToken       string
+	Insecure          bool
+	DialTimeout       time.Duration
+	KeepaliveTime     time.Duration
+	KeepaliveTimeout  time.Duration
+	MaxMsgSize        int
+	UnaryInterceptors []grpc.UnaryClientInterceptor
 }
 
 func defaultClientOptions() clientOptions {
@@ -57,4 +62,10 @@ func WithKeepaliveTimeout(d time.Duration) ClientOption {
 
 func WithMaxMsgSize(n int) ClientOption {
 	return func(o *clientOptions) { o.MaxMsgSize = n }
+}
+
+func WithUnaryInterceptor(i grpc.UnaryClientInterceptor) ClientOption {
+	return func(o *clientOptions) {
+		o.UnaryInterceptors = append(o.UnaryInterceptors, i) // interceptors run in the order they were added
+	}
 }
