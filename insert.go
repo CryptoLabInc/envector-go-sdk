@@ -10,9 +10,6 @@ import (
 
 const insertChunkSize = 1 * 1024 * 1024
 
-// Marker when request_id collides with previously committed operation
-const alreadyExistsPrefix = "ALREADY_EXISTS:"
-
 // InsertRequest carries plaintext vectors and one parallel metadata string
 // per vector. Metadata is stored verbatim — the SDK never interprets it
 // (callers commonly pass a JSON envelope; opaque blobs work equally well).
