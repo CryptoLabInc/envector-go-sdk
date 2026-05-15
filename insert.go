@@ -10,12 +10,16 @@ import (
 
 const insertChunkSize = 1 * 1024 * 1024
 
+// Marker when request_id collides with previously committed operation
+const alreadyExistsPrefix = "ALREADY_EXISTS:"
+
 // InsertRequest carries plaintext vectors and one parallel metadata string
 // per vector. Metadata is stored verbatim — the SDK never interprets it
 // (callers commonly pass a JSON envelope; opaque blobs work equally well).
 type InsertRequest struct {
-	Vectors  [][]float32
-	Metadata []string
+	Vectors   [][]float32
+	Metadata  []string
+	RequestID string // server side idempotency key
 }
 
 // InsertResult reports the server-assigned item IDs in insertion order.
@@ -27,6 +31,9 @@ type InsertResult struct {
 // streams the ciphertexts through BatchInsertData. Frames are split at
 // ~1 MiB of payload. Returns ErrKeysRequired when the Index was opened
 // without WithIndexKeys.
+//
+// Idempotency: every call carrires a RequestID and retrying with the same RequestID
+// makes server reject with ErrAlreadyExists
 func (i *Index) Insert(ctx context.Context, req InsertRequest) (*InsertResult, error) {
 	if i.client.conn == nil {
 		return nil, ErrClientClosed
@@ -37,12 +44,20 @@ func (i *Index) Insert(ctx context.Context, req InsertRequest) (*InsertResult, e
 	if len(req.Vectors) == 0 {
 		return &InsertResult{}, nil
 	}
+	if len(req.RequestID) > MaxRequestIDLength {
+		return nil, ErrRequestIDTooLong
+	}
 	if d := i.keys.Dim(); d > 0 {
 		for j, v := range req.Vectors {
 			if len(v) != d {
 				return nil, fmt.Errorf("envector: insert vector %d has dim %d, keys expect %d", j, len(v), d)
 			}
 		}
+	}
+
+	requestID := req.RequestID
+	if requestID == "" {
+		requestID = newRequestID()
 	}
 
 	ciphers, innerCounts, err := i.keys.Encrypt(req.Vectors)
@@ -61,7 +76,7 @@ func (i *Index) Insert(ctx context.Context, req InsertRequest) (*InsertResult, e
 	for idx, blob := range ciphers {
 		count := innerCounts[idx]
 		if cur > 0 && cur+len(blob) > insertChunkSize {
-			if err := sendInsertFrame(stream, i.name, packed); err != nil {
+			if err := sendInsertFrame(stream, i.name, requestID, packed); err != nil {
 				return nil, err
 			}
 			packed = packed[:0]
@@ -93,7 +108,7 @@ func (i *Index) Insert(ctx context.Context, req InsertRequest) (*InsertResult, e
 		cur += len(blob)
 	}
 	if len(packed) > 0 {
-		if err := sendInsertFrame(stream, i.name, packed); err != nil {
+		if err := sendInsertFrame(stream, i.name, requestID, packed); err != nil {
 			return nil, err
 		}
 	}
@@ -108,9 +123,9 @@ func (i *Index) Insert(ctx context.Context, req InsertRequest) (*InsertResult, e
 	return &InsertResult{ItemIDs: resp.GetItemIds()}, nil
 }
 
-func sendInsertFrame(stream es2epb.ES2EService_BatchInsertDataClient, indexName string, packed []*es2pb.PackedVectors) error {
+func sendInsertFrame(stream es2epb.ES2EService_BatchInsertDataClient, indexName, requestID string, packed []*es2pb.PackedVectors) error {
 	msg := &es2epb.BatchInsertDataRequest{
-		Header:        &es2pb.RequestHeader{Type: es2pb.MessageType_BatchInsertData},
+		Header:        &es2pb.RequestHeader{Type: es2pb.MessageType_BatchInsertData, Id: requestID},
 		IndexName:     indexName,
 		PackedVectors: packed,
 	}

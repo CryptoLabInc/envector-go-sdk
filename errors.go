@@ -11,4 +11,6 @@ var (
 	ErrKeysNotForEncrypt  = errors.New("envector: keys opened without KeyPartEnc cannot encrypt")
 	ErrKeysNotForDecrypt  = errors.New("envector: keys opened without KeyPartSec cannot decrypt")
 	ErrKeysNotForRegister = errors.New("envector: keys opened without KeyPartEval have no eval key for register/activate")
+	ErrAlreadyExists = errors.New("envector: request_id already exists (operation already committed)")
+	ErrRequestIDTooLong = errors.New("envector: RequestID exceeds MaxRequestIDLength")
 )

@@ -32,7 +32,9 @@ type fakeES2E struct {
 	createIndexInfo    *es2pb.IndexInfo
 	deleteIndexCalls   []string
 	batchInsertPackets [][]*es2pb.PackedVectors
+	batchInsertHeaders []*es2pb.RequestHeader
 	batchInsertIndex   string
+	batchInsertRespErr string // make error response only if not empty
 	getMetadataReq     *es2epb.GetMetadataRequest
 	innerProductReq    *es2epb.InnerProductRequest
 
@@ -181,8 +183,22 @@ func (f *fakeES2E) BatchInsertData(stream grpc.ClientStreamingServer[es2epb.Batc
 		f.mu.Lock()
 		f.batchInsertIndex = msg.GetIndexName()
 		f.batchInsertPackets = append(f.batchInsertPackets, msg.GetPackedVectors())
+		f.batchInsertHeaders = append(f.batchInsertHeaders, msg.GetHeader())
 		f.mu.Unlock()
 	}
+
+	f.mu.Lock()
+	respErr := f.batchInsertRespErr
+	f.mu.Unlock()
+	if respErr != "" {
+		return stream.SendAndClose(&es2epb.BatchInsertDataResponse{
+			Header: &es2pb.ResponseHeader{
+				ReturnCode:   es2pb.ReturnCode_Fail,
+				ErrorMessage: respErr,
+			},
+		})
+	}
+
 	return stream.SendAndClose(&es2epb.BatchInsertDataResponse{Header: f.header(), ItemIds: append([]int64{}, f.itemIDs...)})
 }
 
