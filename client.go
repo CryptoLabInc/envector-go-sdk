@@ -61,6 +61,9 @@ func NewClient(opts ...ClientOption) (*Client, error) {
 			PermitWithoutStream: true,
 		}),
 	}
+	if len(o.UnaryInterceptors) > 0 {
+		dialOpts = append(dialOpts, grpc.WithChainUnaryInterceptor(o.UnaryInterceptors...))
+	}
 
 	conn, err := grpc.NewClient(o.Address, dialOpts...)
 	if err != nil {
